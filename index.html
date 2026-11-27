@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>臨床護理評估與照護計畫系統</title>
+<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+TC:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{font-family:Inter,'Noto Sans TC',sans-serif;background:#f1f5f9;color:#0f172a}
+.section-card{background:white;border:1px solid #e2e8f0;border-radius:1rem;box-shadow:0 1px 3px #0f172a0a;scroll-margin-top:8rem}
+.field{width:100%;border:1px solid #cbd5e1;border-radius:.55rem;padding:.58rem .75rem;font-size:.875rem;background:white}
+.field:focus{outline:2px solid #14b8a6;outline-offset:1px;border-color:#0f766e}
+.lbl{display:block;font-size:.82rem;font-weight:600;color:#475569;margin-bottom:.35rem}
+.pill input{position:absolute;opacity:0}
+.pill span{display:block;border:1px solid #cbd5e1;border-radius:.6rem;padding:.5rem .65rem;text-align:center;font-size:.84rem;cursor:pointer}
+.pill input:checked+span{background:#0f766e;color:white;border-color:#0f766e}
+.checkline{display:flex;align-items:center;gap:.5rem;padding:.35rem 0;font-size:.875rem;color:#334155}
+.checkline input{accent-color:#0f766e;width:1rem;height:1rem}
+textarea.field{min-height:86px;resize:vertical}
+.nav a{white-space:nowrap;border:1px solid #e2e8f0;border-radius:99px;padding:.4rem .8rem;background:white;font-size:.75rem}
+.nav a:hover{border-color:#0f766e;color:#0f766e}
+.alert{background:#fff7ed;color:#9a3412;border:1px solid #fed7aa;border-radius:.5rem;padding:.4rem .65rem;font-size:.78rem}
+.good{background:#ecfdf5;color:#047857;border:1px solid #a7f3d0;border-radius:.5rem;padding:.4rem .65rem;font-size:.78rem}
+.btn{border-radius:.55rem;padding:.55rem .85rem;font-size:.83rem;font-weight:600;transition:all .15s}
+.btn-primary{background:#0f766e;color:white}.btn-primary:hover{background:#115e59}
+.btn-secondary{background:#0284c7;color:white}.btn-secondary:hover{background:#0369a1}
+.btn-light{background:white;border:1px solid #cbd5e1;color:#334155}.btn-light:hover{background:#f8fafc}
+.subhead{font-weight:700;color:#0f766e;font-size:.95rem;border-bottom:1px solid #e2e8f0;padding-bottom:.5rem;margin:1.1rem 0 .75rem}
+@media print{header,.no-print,#history-drawer,#history-backdrop,#export-modal{display:none!important}body{background:white}.section-card{box-shadow:none;break-inside:avoid;margin-bottom:12px}.field{border:0;border-bottom:1px solid #aaa;padding-left:0}}
+</style>
+</head>
+<body class="min-h-screen pb-12">
+<header class="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200 shadow-sm">
+ <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+  <div class="flex items-center gap-3">
+   <div class="w-10 h-10 rounded-xl bg-teal-700 text-white flex items-center justify-center font-bold text-lg">護</div>
+   <div>
+    <div class="flex items-center gap-2">
+     <h1 class="font-bold text-base sm:text-lg">臨床護理評估與照護計畫系統</h1>
+     <span id="editing-badge" class="hidden text-xs bg-amber-100 text-amber-800 border border-amber-300 px-2 py-0.5 rounded-full font-medium">檢閱／編輯暫存中</span>
+    </div>
+    <p class="text-xs text-slate-500">生命徵象提醒・營養估算・暫存管理・批次 Excel 匯出</p>
+   </div>
+  </div>
+  <div class="flex flex-wrap items-center gap-2 no-print">
+   <span id="status" class="good">目前無異常提醒</span>
+   <button type="button" class="btn btn-secondary" id="save-draft">💾 暫存目前患者</button>
+   <button type="button" class="btn btn-light relative" id="open-history">
+    📋 歷史暫存列表 <span id="history-count" class="ml-1 bg-teal-700 text-white text-xs px-1.5 py-0.2 rounded-full">0</span>
+   </button>
+   <button type="button" class="btn btn-light" id="demo">帶入範例</button>
+   <button type="button" class="btn btn-light" id="copy">複製護理紀錄</button>
+   <button type="button" class="btn btn-primary" id="export">📊 匯出 Excel</button>
+   <button type="button" class="btn text-rose-600" id="reset">重設</button>
+  </div>
+ </div>
+ <nav class="nav bg-slate-50 border-t px-4 py-2 flex gap-2 overflow-x-auto no-print">
+  <a href="#basic">基本資料</a><a href="#mental">意識精神</a><a href="#resp">呼吸</a><a href="#nutrition">飲食營養</a><a href="#elimination">排泄</a><a href="#skin">皮膚身體</a><a href="#wound">傷口</a><a href="#tubes">管路</a><a href="#plan">照護計畫</a><a href="#record">護理紀錄</a>
+ </nav>
+</header>
+
+<!-- 歷史暫存患者側邊抽屜 -->
+<div id="history-backdrop" class="fixed inset-0 bg-slate-900/40 z-40 hidden no-print" onclick="toggleHistory(false)"></div>
+<aside id="history-drawer" class="fixed top-0 right-0 h-full w-full max-w-md bg-white shadow-2xl z-50 transform translate-x-full transition-transform duration-200 flex flex-col no-print">
+ <div class="p-4 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+  <div>
+   <h2 class="font-bold text-base text-slate-800">暫存與歷史患者資料</h2>
+   <p class="text-xs text-slate-500 mt-0.5">點選可載入檢閱編輯；匯出 Excel 後可選擇自動移除</p>
+  </div>
+  <button type="button" onclick="toggleHistory(false)" class="text-slate-400 hover:text-slate-700 text-xl leading-none px-2">✕</button>
+ </div>
+ <div id="history-list" class="flex-1 overflow-y-auto p-4 space-y-3">
+  <!-- 動態生成患者卡片 -->
+ </div>
+ <div class="p-3 border-t border-slate-200 bg-slate-50 flex justify-between items-center text-xs text-slate-500">
+  <span>資料儲存於本機瀏覽器 (localStorage)</span>
+  <button type="button" id="clear-all-history" class="text-rose-600 hover:underline">清空全部暫存</button>
+ </div>
+</aside>
+
+<!-- 多患者批次匯出選擇視窗 -->
+<div id="export-modal" class="fixed inset-0 bg-slate-900/50 z-50 hidden flex items-center justify-center p-4 no-print">
+ <div class="bg-white rounded-2xl shadow-2xl max-w-lg w-full overflow-hidden flex flex-col max-h-[85vh]">
+  <div class="p-4 sm:p-5 border-b border-slate-200 flex justify-between items-center bg-slate-50">
+   <div>
+    <h3 class="font-bold text-base text-slate-800">選擇要匯出的患者資料</h3>
+    <p class="text-xs text-slate-500 mt-0.5">每位患者將獨立佔用一個 Excel 分頁（整合基本評估、照護計畫與護理紀錄）</p>
+   </div>
+   <button type="button" onclick="closeExportModal()" class="text-slate-400 hover:text-slate-700 text-xl leading-none px-2">✕</button>
+  </div>
+  <div class="px-4 sm:px-5 py-2.5 bg-teal-50/60 border-b border-slate-200 flex items-center justify-between text-xs">
+   <label class="flex items-center gap-2 font-semibold text-teal-800 cursor-pointer">
+    <input type="checkbox" id="export-select-all" class="accent-teal-700 w-4 h-4">
+    全選／取消全選
+   </label>
+   <span id="export-selected-count" class="text-slate-600 font-medium">已選擇 0 位患者</span>
+  </div>
+  <div id="export-patient-list" class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-2.5">
+   <!-- 動態生成可勾選的患者清單 -->
+  </div>
+  <div class="p-4 border-t border-slate-200 bg-slate-50 space-y-3">
+   <label class="flex items-center gap-2 text-xs text-slate-600 cursor-pointer">
+    <input type="checkbox" id="export-remove-drafts" checked class="accent-teal-700 w-4 h-4">
+    匯出成功後，自動從「歷史暫存列表」移除已匯出的患者資料
+   </label>
+   <div class="flex justify-end gap-2">
+    <button type="button" onclick="closeExportModal()" class="btn btn-light">取消</button>
+    <button type="button" id="confirm-batch-export" class="btn btn-primary">確認匯出 Excel</button>
+   </div>
+  </div>
+ </div>
+</div>
+
+<main class="max-w-7xl mx-auto px-4 pt-6 space-y-5">
+<form id="assessment" class="space-y-5" onsubmit="return false">
+<section id="basic" class="section-card p-5 sm:p-6">
+ <h2 class="text-lg font-bold border-b pb-3">0. 個案基本資料與生命徵象</h2>
+ <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-4">
+  <label><span class="lbl">個案姓名</span><input class="field" id="name" placeholder="請輸入姓名"></label>
+  <label><span class="lbl">病歷號／個案編號</span><input class="field" id="pid" placeholder="請輸入編號"></label>
+  <label><span class="lbl">評估日期</span><input class="field" id="date" type="date"></label>
+  <div><span class="lbl">性別</span><div class="flex gap-2"><label class="pill flex-1"><input type="radio" name="gender" value="男" checked><span>男</span></label><label class="pill flex-1"><input type="radio" name="gender" value="女"><span>女</span></label></div></div>
+  <label><span class="lbl">年齡（歲）</span><input class="field" id="age" type="number" min="0" max="130" placeholder="例如 72"></label>
+  <label><span class="lbl">評估護理師</span><input class="field" id="nurse" placeholder="姓名"></label>
+ </div>
+ <h3 class="subhead">基本生命徵象（非必填）</h3>
+ <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+  <label><span class="lbl">收縮壓 SBP (mmHg)</span><input class="field vital" id="sbp" type="number" placeholder="例如 120"></label>
+  <label><span class="lbl">舒張壓 DBP (mmHg)</span><input class="field vital" id="dbp" type="number" placeholder="例如 80"></label>
+  <label><span class="lbl">心跳 HR (次／分)</span><input class="field vital" id="hr" type="number" placeholder="例如 80"></label>
+  <label><span class="lbl">呼吸 RR (次／分)</span><input class="field vital" id="rr" type="number" placeholder="例如 18"></label>
+  <label><span class="lbl">體溫 (°C)</span><input class="field vital" id="temp" type="number" step=".1" placeholder="例如 36.5"></label>
+  <label><span class="lbl">血氧 SpO₂ (%)</span><input class="field vital" id="spo2" type="number" placeholder="例如 98"></label>
+  <label><span class="lbl">身高 (cm)</span><input class="field" id="height" type="number" step=".1"></label>
+  <label><span class="lbl">體重 (kg)</span><input class="field" id="weight" type="number" step=".1"></label>
+ </div>
+ <div id="vital-alerts" class="flex flex-wrap gap-2 mt-3"></div>
+</section>
+
+<section id="mental" class="section-card p-5 sm:p-6"><h2 class="text-lg font-bold border-b pb-3">1. 意識與精神狀態</h2>
+ <div class="grid md:grid-cols-2 gap-x-8">
+  <div><h3 class="subhead">意識程度</h3><div id="mental-checks">
+   <label class="checkline"><input type="checkbox" name="mental" value="清醒、可正確應答">清醒、可正確應答</label><label class="checkline"><input type="checkbox" name="mental" value="嗜睡">嗜睡</label><label class="checkline"><input type="checkbox" name="mental" value="混亂／定向感障礙">混亂／定向感障礙</label><label class="checkline"><input type="checkbox" name="mental" value="昏睡">昏睡</label><label class="checkline"><input type="checkbox" name="mental" value="昏迷">昏迷</label>
+  </div></div>
+  <div><h3 class="subhead">精神與溝通</h3><label class="checkline"><input type="checkbox" name="mental" value="情緒穩定">情緒穩定</label><label class="checkline"><input type="checkbox" name="mental" value="焦慮／不安">焦慮／不安</label><label class="checkline"><input type="checkbox" name="mental" value="躁動">躁動</label><label class="checkline"><input type="checkbox" name="mental" value="可清楚表達需求">可清楚表達需求</label><label class="checkline"><input type="checkbox" name="mental" value="溝通困難">溝通困難</label></div>
+ </div><label class="block mt-3"><span class="lbl">補充觀察</span><textarea class="field" id="mental-note" placeholder="例如：GCS E4V5M6、瞳孔反射、定向感等"></textarea></label>
+</section>
+
+<section id="resp" class="section-card p-5 sm:p-6"><h2 class="text-lg font-bold border-b pb-3">2. 呼吸狀態</h2>
+ <div class="grid md:grid-cols-2 gap-x-8"><div><h3 class="subhead">呼吸型態</h3>
+  <label class="checkline"><input type="checkbox" name="resp" value="呼吸平順">呼吸平順</label><label class="checkline"><input type="checkbox" name="resp" value="呼吸急促">呼吸急促</label><label class="checkline"><input type="checkbox" name="resp" value="呼吸費力／使用輔助肌">呼吸費力／使用輔助肌</label><label class="checkline"><input type="checkbox" name="resp" value="喘鳴音">喘鳴音</label><label class="checkline"><input type="checkbox" name="resp" value="咳嗽">咳嗽</label>
+ </div><div><h3 class="subhead">氧氣與痰液</h3><label class="checkline"><input type="checkbox" name="resp" value="未使用氧氣">未使用氧氣</label><label class="checkline"><input type="checkbox" name="resp" value="鼻導管給氧">鼻導管給氧</label><label class="checkline"><input type="checkbox" name="resp" value="面罩給氧">面罩給氧</label><label class="checkline"><input type="checkbox" name="resp" value="痰液量少／易咳出">痰液量少／易咳出</label><label class="checkline"><input type="checkbox" name="resp" value="痰液多／黏稠">痰液多／黏稠</label></div></div>
+ <label class="block mt-3"><span class="lbl">氧氣流量、痰液性質及其他觀察</span><textarea class="field" id="resp-note"></textarea></label>
+</section>
+
+<section id="nutrition" class="section-card p-5 sm:p-6"><h2 class="text-lg font-bold border-b pb-3">3. 飲食與營養</h2>
+ <div class="grid md:grid-cols-2 gap-4">
+  <div><h3 class="subhead">進食方式</h3><label class="checkline"><input type="checkbox" name="food" value="一般飲食">一般飲食</label><label class="checkline"><input type="checkbox" name="food" value="軟質／碎食">軟質／碎食</label><label class="checkline"><input type="checkbox" name="food" value="流質飲食">流質飲食</label><label class="checkline"><input type="checkbox" name="food" value="管灌飲食">管灌飲食</label><label class="checkline"><input type="checkbox" name="food" value="需協助餵食">需協助餵食</label></div>
+  <div><h3 class="subhead">營養與吞嚥觀察</h3><label class="checkline"><input type="checkbox" name="food" value="食慾正常">食慾正常</label><label class="checkline"><input type="checkbox" name="food" value="食慾差">食慾差</label><label class="checkline"><input type="checkbox" name="food" value="吞嚥困難">吞嚥困難</label><label class="checkline"><input type="checkbox" name="food" value="進食易嗆咳">進食易嗆咳</label><label class="checkline"><input type="checkbox" name="food" value="噁心／嘔吐">噁心／嘔吐</label></div>
+ </div>
+ <label class="block mt-3"><span class="lbl">飲食內容、攝取比例及其他</span><textarea class="field" id="food-note"></textarea></label>
+ <h3 class="subhead">每日熱量需求估算（Mifflin–St Jeor）</h3>
+ <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-3"><label><span class="lbl">活動係數</span><select class="field" id="activity"><option value="1.2">臥床／久坐 1.2</option><option value="1.375">輕度活動 1.375</option><option value="1.55">中度活動 1.55</option><option value="1.725">高度活動 1.725</option></select></label><label><span class="lbl">壓力／疾病係數（選填）</span><input class="field" id="stress" type="number" value="1" min=".5" max="2" step=".05"></label><div class="sm:col-span-2 flex items-end"><button type="button" class="btn btn-primary" id="calc">計算熱量需求</button><p id="calorie-result" class="ml-4 text-sm font-semibold text-teal-800 self-center">請輸入性別、年齡、身高、體重</p></div></div>
+ <p class="text-xs text-slate-500 mt-2">估算公式：男性 10W + 6.25H − 5A + 5；女性 10W + 6.25H − 5A − 161。結果再乘活動係數及壓力係數。僅供臨床初步估算，實際需求應由醫療團隊評估。</p>
+</section>
+
+<section id="elimination" class="section-card p-5 sm:p-6"><h2 class="text-lg font-bold border-b pb-3">4. 排泄狀態</h2>
+ <div class="grid md:grid-cols-2 gap-x-8"><div><h3 class="subhead">排尿</h3><label class="checkline"><input type="checkbox" name="urine" value="自行解尿">自行解尿</label><label class="checkline"><input type="checkbox" name="urine" value="留置導尿管">留置導尿管</label><label class="checkline"><input type="checkbox" name="urine" value="尿失禁">尿失禁</label><label class="checkline"><input type="checkbox" name="urine" value="解尿困難">解尿困難</label><label class="checkline"><input type="checkbox" name="urine" value="尿液顏色／氣味異常">尿液顏色／氣味異常</label></div><div><h3 class="subhead">排便</h3><label class="checkline"><input type="checkbox" name="stool" value="規則排便">規則排便</label><label class="checkline"><input type="checkbox" name="stool" value="便秘">便秘</label><label class="checkline"><input type="checkbox" name="stool" value="腹瀉">腹瀉</label><label class="checkline"><input type="checkbox" name="stool" value="大便失禁">大便失禁</label><label class="checkline"><input type="checkbox" name="stool" value="人工肛門">人工肛門</label></div></div>
+ <label class="block mt-3"><span class="lbl">尿量、顏色、排便日期／性狀及其他</span><textarea class="field" id="elim-note"></textarea></label>
+</section>
+
+<section id="skin" class="section-card p-5 sm:p-6"><h2 class="text-lg font-bold border-b pb-3">5. 皮膚與身體活動</h2>
+ <div class="grid md:grid-cols-2 gap-x-8"><div><h3 class="subhead">皮膚狀況</h3><label class="checkline"><input type="checkbox" name="skin" value="皮膚完整">皮膚完整</label><label class="checkline"><input type="checkbox" name="skin" value="乾燥／脫屑">乾燥／脫屑</label><label class="checkline"><input type="checkbox" name="skin" value="紅腫">紅腫</label><label class="checkline"><input type="checkbox" name="skin" value="瘀青">瘀青</label><label class="checkline"><input type="checkbox" name="skin" value="壓傷／疑似壓傷">壓傷／疑似壓傷</label></div><div><h3 class="subhead">活動能力</h3><label class="checkline"><input type="checkbox" name="mobility" value="可自行活動">可自行活動</label><label class="checkline"><input type="checkbox" name="mobility" value="需部分協助">需部分協助</label><label class="checkline"><input type="checkbox" name="mobility" value="完全依賴他人">完全依賴他人</label><label class="checkline"><input type="checkbox" name="mobility" value="使用助行器／拐杖">使用助行器／拐杖</label><label class="checkline"><input type="checkbox" name="mobility" value="輪椅／臥床">輪椅／臥床</label></div></div>
+ <label class="block mt-3"><span class="lbl">部位、活動耐受度、跌倒風險及其他</span><textarea class="field" id="skin-note"></textarea></label>
+</section>
+
+<section id="wound" class="section-card p-5 sm:p-6"><h2 class="text-lg font-bold border-b pb-3">6. 傷口照護</h2>
+ <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4"><label><span class="lbl">傷口狀態</span><select class="field" id="wound-state"><option>無傷口</option><option>有傷口，持續照護</option><option>新發傷口</option><option>傷口已癒合</option></select></label><label><span class="lbl">傷口部位</span><input class="field" id="wound-site" placeholder="例如薦尾部、足跟"></label><label><span class="lbl">傷口類型／分級</span><input class="field" id="wound-type" placeholder="例如壓力性損傷第幾期"></label></div>
+ <div class="grid md:grid-cols-2 gap-4 mt-3"><label><span class="lbl">大小、深度及傷口床</span><textarea class="field" id="wound-size"></textarea></label><label><span class="lbl">滲液、氣味、周圍皮膚</span><textarea class="field" id="wound-exudate"></textarea></label></div>
+ <label class="block mt-3"><span class="lbl">換藥方式、頻率及處置</span><textarea class="field" id="wound-care"></textarea></label>
+</section>
+
+<section id="tubes" class="section-card p-5 sm:p-6"><h2 class="text-lg font-bold border-b pb-3">7. 管路照護</h2>
+ <div class="grid md:grid-cols-2 gap-x-8"><div><h3 class="subhead">管路種類</h3><label class="checkline"><input type="checkbox" name="tube" value="無管路">無管路</label><label class="checkline"><input type="checkbox" name="tube" value="鼻胃管">鼻胃管</label><label class="checkline"><input type="checkbox" name="tube" value="導尿管">導尿管</label><label class="checkline"><input type="checkbox" name="tube" value="氣切管">氣切管</label><label class="checkline"><input type="checkbox" name="tube" value="周邊／中心靜脈管路">周邊／中心靜脈管路</label><label class="checkline"><input type="checkbox" name="tube" value="引流管">引流管</label></div><div><h3 class="subhead">管路評估</h3><label class="checkline"><input type="checkbox" name="tubecheck" value="固定良好">固定良好</label><label class="checkline"><input type="checkbox" name="tubecheck" value="通暢">通暢</label><label class="checkline"><input type="checkbox" name="tubecheck" value="管路周圍皮膚完整">管路周圍皮膚完整</label><label class="checkline"><input type="checkbox" name="tubecheck" value="有阻塞疑慮">有阻塞疑慮</label><label class="checkline"><input type="checkbox" name="tubecheck" value="有滲漏／紅腫">有滲漏／紅腫</label></div></div>
+ <label class="block mt-3"><span class="lbl">管路尺寸、置放日期、預定更換日及照護內容</span><textarea class="field" id="tube-note"></textarea></label>
+</section>
+
+<section id="plan" class="section-card p-5 sm:p-6"><h2 class="text-lg font-bold border-b pb-3">8. 護理問題、措施與衛教計畫</h2>
+ <p class="text-xs text-slate-500 mb-3">可依個案實際評估自行增修；系統不會僅依勾選結果自動診斷。</p>
+ <div id="plans" class="space-y-3"></div>
+ <button type="button" id="add-plan" class="btn btn-light mt-3">＋ 新增照護計畫</button>
+</section>
+
+<section id="record" class="section-card p-5 sm:p-6"><h2 class="text-lg font-bold border-b pb-3">9. 護理紀錄</h2>
+ <p class="text-sm text-slate-600 mt-3">依上述評估欄位彙整成紀錄草稿，可再自行編修確認。</p>
+ <div class="flex flex-wrap gap-2 my-3 no-print">
+  <button type="button" id="generate" class="btn btn-primary">產生護理紀錄草稿</button>
+  <button type="button" id="copy2" class="btn btn-light">複製紀錄</button>
+  <button type="button" onclick="window.print()" class="btn btn-light">列印</button>
+ </div>
+ <textarea id="record-text" class="field" style="min-height:260px" placeholder="按「產生護理紀錄草稿」後，內容會顯示於此；請依實際觀察與院所規範核對修訂。"></textarea>
+ <p class="text-xs text-slate-500 mt-2">提醒：本工具為紀錄整理輔助，不取代臨床判斷、正式病歷系統或醫囑。請勿輸入不必要的可識別個資，匯出檔案請妥善保管。</p>
+</section>
+</form>
+<footer class="text-center text-xs text-slate-400 py-4">臨床護理評估與照護計畫系統｜支援多患者批次匯出，每位患者資料整合於獨立工作表分頁</footer>
+</main>
+
+<script>
+const $=id=>document.getElementById(id);
+const val=id=>($(id)?.value||'').trim();
+const checked=name=>[...document.querySelectorAll(`input[name="${name}"]:checked`)].map(x=>x.value);
+const fields=['name','pid','date','age','nurse','sbp','dbp','hr','rr','temp','spo2','height','weight','mental-note','resp-note','food-note','elim-note','skin-note','wound-state','wound-site','wound-type','wound-size','wound-exudate','wound-care','tube-note','activity','stress'];
+const checkboxGroups=['mental','resp','food','urine','stool','skin','mobility','tube','tubecheck'];
+
+// 暫存與歷史患者管理狀態
+const STORAGE_KEY = 'nursing_assessment_drafts_v1';
+let currentDraftId = null;
+
+function getDrafts(){
+ try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }
+ catch(e) { return []; }
+}
+
+function setDrafts(list){
+ localStorage.setItem(STORAGE_KEY, JSON.stringify(list));
+ updateHistoryBadge();
+ renderHistoryList();
+}
+
+function updateHistoryBadge(){
+ const count = getDrafts().length;
+ $('history-count').textContent = count;
+ $('editing-badge').classList.toggle('hidden', !currentDraftId);
+}
+
+function toggleHistory(open){
+ const drawer = $('history-drawer');
+ const backdrop = $('history-backdrop');
+ if(open){
+  renderHistoryList();
+  backdrop.classList.remove('hidden');
+  requestAnimationFrame(()=>drawer.classList.remove('translate-x-full'));
+ } else {
+  drawer.classList.add('translate-x-full');
+  setTimeout(()=>backdrop.classList.add('hidden'), 200);
+ }
+}
+
+$('open-history').onclick = () => toggleHistory(true);
+
+// 取得表單完整狀態
+function getFormState(){
+ const fieldValues = {};
+ fields.forEach(id => { fieldValues[id] = $(id)?.value || ''; });
+ const gender = document.querySelector('input[name="gender"]:checked')?.value || '男';
+ const checks = {};
+ checkboxGroups.forEach(name => { checks[name] = checked(name); });
+ const plans = [...document.querySelectorAll('#plans>div')].map(p => ({
+  problem: p.querySelector('.problem').value,
+  intervention: p.querySelector('.intervention').value,
+  education: p.querySelector('.education').value
+ }));
+ return {
+  fields: fieldValues,
+  gender,
+  checks,
+  plans,
+  recordText: $('record-text').value
+ };
+}
+
+// 還原表單狀態
+function applyFormState(state){
+ $('assessment').reset();
+ if(state.fields){
+  Object.entries(state.fields).forEach(([id, v]) => {
+   if($(id)) $(id).value = v;
+  });
+ }
+ const genderRadio = document.querySelector(`input[name="gender"][value="${state.gender || '男'}"]`);
+ if(genderRadio) genderRadio.checked = true;
+
+ if(state.checks){
+  checkboxGroups.forEach(name => {
+   const vals = state.checks[name] || [];
+   document.querySelectorAll(`input[name="${name}"]`).forEach(el => {
+    el.checked = vals.includes(el.value);
+   });
+  });
+ }
+
+ $('plans').innerHTML = '';
+ if(state.plans && state.plans.length){
+  state.plans.forEach(p => addPlan(p.problem, p.intervention, p.education));
+ } else {
+  addPlan();
+ }
+
+ $('record-text').value = state.recordText || '';
+ updateVitals();
+ if(val('age') && val('height') && val('weight')) calculate();
+ else $('calorie-result').textContent = '請輸入性別、年齡、身高、體重';
+}
+
+// 儲存暫存
+function saveCurrentDraft(){
+ const patientName = val('name') || '未命名個案';
+ const patientPid = val('pid') || '無編號';
+ const assessDate = val('date') || new Date().toISOString().slice(0,10);
+ const nowStr = new Date().toLocaleString('zh-TW', { hour12: false, month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+ const drafts = getDrafts();
+ const state = getFormState();
+
+ if(currentDraftId){
+  const idx = drafts.findIndex(d => d.id === currentDraftId);
+  if(idx !== -1){
+   drafts[idx] = {
+    ...drafts[idx],
+    name: patientName,
+    pid: patientPid,
+    date: assessDate,
+    updatedAt: nowStr,
+    state
+   };
+   setDrafts(drafts);
+   alert(`已更新「${patientName}」的暫存資料！`);
+   return;
+  }
+ }
+
+ const newId = 'draft_' + Date.now();
+ currentDraftId = newId;
+ drafts.unshift({
+  id: newId,
+  name: patientName,
+  pid: patientPid,
+  date: assessDate,
+  updatedAt: nowStr,
+  state
+ });
+ setDrafts(drafts);
+ alert(`已將「${patientName}」加入暫存列表！`);
+}
+
+$('save-draft').onclick = saveCurrentDraft;
+
+function loadDraft(id){
+ const drafts = getDrafts();
+ const target = drafts.find(d => d.id === id);
+ if(!target) return;
+ currentDraftId = target.id;
+ applyFormState(target.state);
+ updateHistoryBadge();
+ toggleHistory(false);
+ window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+function deleteDraft(id, silent = false){
+ const drafts = getDrafts();
+ const target = drafts.find(d => d.id === id);
+ if(!target) return;
+ if(!silent && !confirm(`確定要刪除「${target.name}（${target.pid}）」的暫存紀錄嗎？`)) return;
+ const next = drafts.filter(d => d.id !== id);
+ if(currentDraftId === id){
+  currentDraftId = null;
+ }
+ setDrafts(next);
+}
+
+function renderHistoryList(){
+ const container = $('history-list');
+ const drafts = getDrafts();
+ if(!drafts.length){
+  container.innerHTML = `
+   <div class="text-center py-12 text-slate-400">
+    <p class="text-sm font-medium">目前尚無暫存的患者資料</p>
+    <p class="text-xs mt-1">填寫表單後點擊上方「💾 暫存目前患者」即可保存</p>
+   </div>`;
+  return;
+ }
+
+ container.innerHTML = drafts.map(d => {
+  const isCurrent = d.id === currentDraftId;
+  return `
+   <div class="border ${isCurrent ? 'border-teal-600 bg-teal-50/40' : 'border-slate-200 bg-white'} rounded-xl p-3.5 shadow-sm transition">
+    <div class="flex justify-between items-start gap-2">
+     <div>
+      <div class="flex items-center gap-2">
+       <span class="font-bold text-slate-800 text-sm">${escapeHtml(d.name)}</span>
+       <span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded">${escapeHtml(d.pid)}</span>
+       ${isCurrent ? '<span class="text-xs bg-teal-700 text-white px-2 py-0.5 rounded">目前檢閱中</span>' : ''}
+      </div>
+      <div class="text-xs text-slate-500 mt-1.5 space-y-0.5">
+       <div>評估日期：${escapeHtml(d.date)}｜性別：${escapeHtml(d.state?.gender || '-')}｜年齡：${escapeHtml(d.state?.fields?.age || '-')}</div>
+       <div>最後暫存：${escapeHtml(d.updatedAt)}</div>
+      </div>
+     </div>
+    </div>
+    <div class="flex justify-end gap-2 mt-3 pt-2.5 border-t border-slate-100">
+     <button type="button" onclick="deleteDraft('${d.id}')" class="text-xs text-rose-600 hover:bg-rose-50 px-2.5 py-1.5 rounded-lg">刪除</button>
+     <button type="button" onclick="exportSingleDraft('${d.id}')" class="text-xs bg-emerald-50 text-emerald-700 border border-emerald-200 hover:bg-emerald-100 px-2.5 py-1.5 rounded-lg font-medium">單獨匯出</button>
+     <button type="button" onclick="loadDraft('${d.id}')" class="text-xs bg-teal-700 text-white hover:bg-teal-800 px-3 py-1.5 rounded-lg font-medium">檢閱／編輯</button>
+    </div>
+   </div>
+  `;
+ }).join('');
+}
+
+function escapeHtml(str){
+ return String(str || '').replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+$('clear-all-history').onclick = () => {
+ if(!getDrafts().length) return;
+ if(!confirm('確定要清空所有暫存的患者資料嗎？此操作無法復原。')) return;
+ currentDraftId = null;
+ setDrafts([]);
+};
+
+// 生命徵象警示
+function updateVitals(){
+ const alerts=[];
+ const tests=[['sbp',v=>v<90||v>180,'收縮壓偏低或偏高'],['dbp',v=>v<60||v>120,'舒張壓偏低或偏高'],['hr',v=>v<50||v>120,'心跳偏慢或偏快'],['rr',v=>v<10||v>24,'呼吸速率異常'],['temp',v=>v<35.5||v>=38,'體溫偏低或發燒'],['spo2',v=>v<94,'血氧偏低']];
+ tests.forEach(([id,fn,msg])=>{let x=val(id);if(x!==''&&Number.isFinite(+x)&&fn(+x))alerts.push(msg)});
+ $('vital-alerts').innerHTML=alerts.length?alerts.map(a=>`<span class="alert">${a}</span>`).join(''):'<span class="good">已填寫數值未觸發此頁面設定的提醒</span>';
+ $('status').textContent=alerts.length?`⚠ ${alerts.length} 項生命徵象提醒`:'目前無異常提醒';
+ $('status').className=alerts.length?'alert':'good';
+}
+document.querySelectorAll('.vital').forEach(x=>x.addEventListener('input',updateVitals));
+
+// 熱量計算
+function calculate(){
+ const age=+val('age'),h=+val('height'),w=+val('weight');
+ if(!age||!h||!w){$('calorie-result').textContent='請完整輸入性別、年齡、身高及體重';return}
+ const sex=document.querySelector('input[name="gender"]:checked').value;
+ const bmr=10*w+6.25*h-5*age+(sex==='男'?5:-161);
+ const total=bmr*Number(val('activity'))*(Number(val('stress'))||1);
+ $('calorie-result').textContent=`BMR ${Math.round(bmr)} kcal／日；估算總需求 ${Math.round(total)} kcal／日`;
+}
+$('calc').onclick=calculate;
+
+// 照護計畫
+function addPlan(problem='',intervention='',education=''){
+ const wrap=document.createElement('div');wrap.className='rounded-xl border border-slate-200 p-4';
+ wrap.innerHTML=`<div class="flex justify-between items-center mb-3"><strong class="text-sm text-slate-700">照護計畫項目</strong><button type="button" class="text-rose-600 text-xs remove">移除此項</button></div><div class="grid md:grid-cols-3 gap-3"><label><span class="lbl">護理問題／目標</span><textarea class="field problem" placeholder="問題、相關因素、預期目標"></textarea></label><label><span class="lbl">護理措施</span><textarea class="field intervention" placeholder="具體照護措施與評值方式"></textarea></label><label><span class="lbl">衛教內容</span><textarea class="field education" placeholder="對個案／家屬衛教事項"></textarea></label></div>`;
+ wrap.querySelector('.problem').value=problem;wrap.querySelector('.intervention').value=intervention;wrap.querySelector('.education').value=education;
+ wrap.querySelector('.remove').onclick=()=>wrap.remove();$('plans').appendChild(wrap);
+}
+$('add-plan').onclick=()=>addPlan();
+
+// 共用：從任意 state 物件組裝護理紀錄文字
+function buildRecordTextFromState(state){
+ const f = state.fields || {};
+ const c = state.checks || {};
+ const gender = state.gender || '男';
+ const v = k => (f[k] || '').trim();
+ const chk = k => (c[k] || []);
+ const sec = (title, items, note) => `${title}：${items.length ? items.join('、') : '未勾選'}${note ? `；補充：${note}` : ''}。`;
+
+ const parts = [];
+ parts.push(`個案：${v('name') || '未填'}（編號：${v('pid') || '未填'}），${gender}，${v('age') || '年齡未填'}歲；評估日期：${v('date') || '未填'}；評估者：${v('nurse') || '未填'}。`);
+ const vit = [
+  ['血壓', v('sbp') && v('dbp') ? `${v('sbp')}/${v('dbp')} mmHg` : ''],
+  ['HR', v('hr') ? `${v('hr')}次／分` : ''],
+  ['RR', v('rr') ? `${v('rr')}次／分` : ''],
+  ['體溫', v('temp') ? `${v('temp')}°C` : ''],
+  ['SpO₂', v('spo2') ? `${v('spo2')}%` : '']
+ ].filter(x => x[1]).map(x => x.join(' '));
+ if(vit.length) parts.push('生命徵象：' + vit.join('；') + '。');
+
+ parts.push(sec('意識／精神', chk('mental'), v('mental-note')));
+ parts.push(sec('呼吸', chk('resp'), v('resp-note')));
+ parts.push(sec('飲食營養', chk('food'), v('food-note')));
+ parts.push(sec('排尿', chk('urine'), v('elim-note')));
+ parts.push(sec('排便', chk('stool'), ''));
+ parts.push(sec('皮膚', chk('skin'), v('skin-note')));
+ parts.push(sec('活動能力', chk('mobility'), ''));
+ parts.push(`傷口：${v('wound-state') || '無傷口'}；部位：${v('wound-site') || '未填'}；類型／分級：${v('wound-type') || '未填'}；大小與傷口床：${v('wound-size') || '未填'}；滲液及周圍皮膚：${v('wound-exudate') || '未填'}；照護：${v('wound-care') || '未填'}。`);
+ parts.push(sec('管路', chk('tube'), v('tube-note')));
+ parts.push(sec('管路評估', chk('tubecheck'), ''));
+
+ const plans = (state.plans || []).map((p, i) => `照護計畫${i + 1}：問題／目標：${p.problem || '未填'}；措施：${p.intervention || '未填'}；衛教：${p.education || '未填'}。`);
+ if(plans.length) parts.push(plans.join('\n'));
+ return parts.join('\n\n');
+}
+
+// 產生護理紀錄草稿
+function generate(){
+ $('record-text').value = buildRecordTextFromState(getFormState());
+}
+$('generate').onclick=generate;
+
+// 複製記錄
+async function copyRecord(){if(!$('record-text').value)generate();try{await navigator.clipboard.writeText($('record-text').value);alert('護理紀錄已複製');}catch(e){$('record-text').select();document.execCommand('copy');alert('護理紀錄已複製');}}
+$('copy').onclick=copyRecord;$('copy2').onclick=copyRecord;
+
+// ==========================================
+// 整合單一患者所有資料至同一個 Excel 分頁 (AoA 結構)
+// ==========================================
+function buildPatientSheetAoA(state){
+ const f = state.fields || {};
+ const c = state.checks || {};
+ const gender = state.gender || '男';
+ const v = k => (f[k] || '').trim();
+ const chk = k => (c[k] || []).join('、');
+ const recordText = (state.recordText || '').trim() || buildRecordTextFromState(state);
+
+ // 計算熱量（若有完整身高體重年齡）
+ let calorieInfo = '';
+ const age = +v('age'), h = +v('height'), w = +v('weight');
+ if(age && h && w){
+  const bmr = 10 * w + 6.25 * h - 5 * age + (gender === '男' ? 5 : -161);
+  const total = bmr * (Number(v('activity')) || 1.2) * (Number(v('stress')) || 1);
+  calorieInfo = `BMR ${Math.round(bmr)} kcal／日；估算總需求 ${Math.round(total)} kcal／日`;
+ }
+
+ const aoa = [
+  ['【一、個案基本資料與評估評估】', '', '', ''],
+  ['評估項目', '評估內容', '', ''],
+  ['個案姓名', v('name'), '', ''],
+  ['病歷號／編號', v('pid'), '', ''],
+  ['評估日期', v('date'), '', ''],
+  ['性別', gender, '', ''],
+  ['年齡', v('age'), '', ''],
+  ['評估護理師', v('nurse'), '', ''],
+  ['收縮壓 SBP (mmHg)', v('sbp'), '', ''],
+  ['舒張壓 DBP (mmHg)', v('dbp'), '', ''],
+  ['心跳 HR (次／分)', v('hr'), '', ''],
+  ['呼吸 RR (次／分)', v('rr'), '', ''],
+  ['體溫 (°C)', v('temp'), '', ''],
+  ['血氧 SpO₂ (%)', v('spo2'), '', ''],
+  ['身高 (cm)', v('height'), '', ''],
+  ['體重 (kg)', v('weight'), '', ''],
+  ['每日熱量估算', calorieInfo, '', ''],
+  ['意識精神', chk('mental'), '', ''],
+  ['意識補充觀察', v('mental-note'), '', ''],
+  ['呼吸狀態', chk('resp'), '', ''],
+  ['呼吸補充觀察', v('resp-note'), '', ''],
+  ['飲食營養', chk('food'), '', ''],
+  ['飲食補充觀察', v('food-note'), '', ''],
+  ['排尿狀態', chk('urine'), '', ''],
+  ['排便狀態', chk('stool'), '', ''],
+  ['排泄補充觀察', v('elim-note'), '', ''],
+  ['皮膚狀況', chk('skin'), '', ''],
+  ['活動能力', chk('mobility'), '', ''],
+  ['皮膚與活動補充', v('skin-note'), '', ''],
+  ['傷口狀態', v('wound-state'), '', ''],
+  ['傷口部位', v('wound-site'), '', ''],
+  ['傷口類型／分級', v('wound-type'), '', ''],
+  ['傷口大小與床面', v('wound-size'), '', ''],
+  ['傷口滲液與周圍皮膚', v('wound-exudate'), '', ''],
+  ['傷口換藥與照護', v('wound-care'), '', ''],
+  ['管路種類', chk('tube'), '', ''],
+  ['管路評估', chk('tubecheck'), '', ''],
+  ['管路尺寸與照護補充', v('tube-note'), '', ''],
+  ['', '', '', ''],
+  ['【二、護理問題、措施與衛教計畫】', '', '', ''],
+  ['項次', '護理問題／目標', '護理措施', '衛教內容']
+ ];
+
+ const plans = state.plans || [];
+ if(plans.length){
+  plans.forEach((p, i) => {
+   aoa.push([i + 1, p.problem || '', p.intervention || '', p.education || '']);
+  });
+ } else {
+  aoa.push(['-', '尚未建立照護計畫', '', '']);
+ }
+
+ aoa.push(['', '', '', '']);
+ aoa.push(['【三、護理紀錄草稿】', '', '', '']);
+ aoa.push([recordText, '', '', '']);
+
+ const ws = XLSX.utils.aoa_to_sheet(aoa);
+ // 設定欄寬讓排版清晰易讀
+ ws['!cols'] = [
+  { wch: 22 },
+  { wch: 36 },
+  { wch: 36 },
+  { wch: 36 }
+ ];
+ return ws;
+}
+
+// 確保 Excel 工作表分頁名稱合法且不重複（上限 31 字元，不可含 \ / ? * [ ] :）
+function makeUniqueSheetName(rawName, existingNames){
+ let base = (rawName || '未命名個案').replace(/[\\\/\?\*\[\]:]/g, '_').trim();
+ if(!base) base = '個案';
+ base = base.slice(0, 26); // 預留後綴空間
+ let candidate = base;
+ let counter = 2;
+ while(existingNames.has(candidate)){
+  candidate = `${base}_${counter}`;
+  counter++;
+ }
+ existingNames.add(candidate);
+ return candidate;
+}
+
+// 執行多患者批次 Excel 下載（一人一分頁）
+function exportPatientsWorkbook(patientItems, customFilename){
+ if(typeof XLSX === 'undefined'){
+  alert('Excel 元件載入失敗，請確認網路連線後重試。');
+  return false;
+ }
+ if(!patientItems || !patientItems.length){
+  alert('請至少選擇一位患者進行匯出！');
+  return false;
+ }
+
+ const wb = XLSX.utils.book_new();
+ const usedSheetNames = new Set();
+
+ patientItems.forEach(item => {
+  const f = item.state?.fields || {};
+  const pName = (f.name || item.name || '未命名').trim();
+  const pId = (f.pid || item.pid || '').trim();
+  const rawTabName = pId && pId !== '無編號' ? `${pName}_${pId}` : pName;
+  const sheetName = makeUniqueSheetName(rawTabName, usedSheetNames);
+  const ws = buildPatientSheetAoA(item.state);
+  XLSX.utils.book_append_sheet(wb, ws, sheetName);
+ });
+
+ const todayStr = new Date().toISOString().slice(0, 10);
+ const filename = customFilename || (
+  patientItems.length === 1
+   ? `護理評估_${patientItems[0].name || '個案'}_${patientItems[0].date || todayStr}.xlsx`
+   : `護理評估批次匯出_共${patientItems.length}位_${todayStr}.xlsx`
+ );
+
+ XLSX.writeFile(wb, filename);
+ return true;
+}
+
+// ==========================================
+// 多患者批次匯出 Modal 邏輯
+// ==========================================
+let exportCandidates = [];
+
+function openExportModal(){
+ const drafts = getDrafts();
+ const currentState = getFormState();
+ const curName = val('name') || '目前編輯中個案';
+ const curPid = val('pid') || '無編號';
+ const curDate = val('date') || new Date().toISOString().slice(0,10);
+
+ exportCandidates = [];
+
+ // 1. 加入目前畫面上正在編輯的表單
+ exportCandidates.push({
+  uid: 'current_form',
+  draftId: currentDraftId, // 若是從某筆暫存載入，記錄其對應 draftId
+  isCurrentForm: true,
+  name: curName,
+  pid: curPid,
+  date: curDate,
+  gender: currentState.gender,
+  age: val('age') || '-',
+  state: currentState
+ });
+
+ // 2. 加入其他已暫存於列表的患者（排除與目前畫面正在編輯同一筆的 draftId，避免重複）
+ drafts.forEach(d => {
+  if(d.id === currentDraftId) return;
+  exportCandidates.push({
+   uid: d.id,
+   draftId: d.id,
+   isCurrentForm: false,
+   name: d.name,
+   pid: d.pid,
+   date: d.date,
+   gender: d.state?.gender || '-',
+   age: d.state?.fields?.age || '-',
+   state: d.state
+  });
+ });
+
+ renderExportCandidateList();
+ $('export-modal').classList.remove('hidden');
+}
+
+function closeExportModal(){
+ $('export-modal').classList.add('hidden');
+}
+
+function renderExportCandidateList(){
+ const container = $('export-patient-list');
+ container.innerHTML = exportCandidates.map((item, idx) => `
+  <label class="flex items-start gap-3 p-3 rounded-xl border border-slate-200 hover:border-teal-500 hover:bg-teal-50/30 cursor-pointer transition">
+   <input type="checkbox" class="export-item-cb accent-teal-700 w-4 h-4 mt-1" data-idx="${idx}" checked onchange="updateExportSelectionCount()">
+   <div class="flex-1 min-w-0">
+    <div class="flex flex-wrap items-center gap-2">
+     <span class="font-bold text-sm text-slate-800">${escapeHtml(item.name)}</span>
+     <span class="text-xs bg-slate-100 text-slate-600 px-2 py-0.5 rounded">${escapeHtml(item.pid)}</span>
+     ${item.isCurrentForm
+       ? '<span class="text-xs bg-amber-100 text-amber-800 border border-amber-200 px-2 py-0.5 rounded font-medium">目前表單畫面</span>'
+       : '<span class="text-xs bg-sky-50 text-sky-700 border border-sky-200 px-2 py-0.5 rounded">歷史暫存</span>'}
+    </div>
+    <div class="text-xs text-slate-500 mt-1">
+     評估日期：${escapeHtml(item.date)}｜性別：${escapeHtml(item.gender)}｜年齡：${escapeHtml(item.age)}
+    </div>
+   </div>
+  </label>
+ `).join('');
+
+ $('export-select-all').checked = true;
+ updateExportSelectionCount();
+}
+
+function updateExportSelectionCount(){
+ const cbs = [...document.querySelectorAll('.export-item-cb')];
+ const checkedCount = cbs.filter(cb => cb.checked).length;
+ $('export-selected-count').textContent = `已選擇 ${checkedCount} / ${cbs.length} 位患者`;
+ $('export-select-all').checked = cbs.length > 0 && checkedCount === cbs.length;
+}
+
+$('export-select-all').onchange = (e) => {
+ const isChecked = e.target.checked;
+ document.querySelectorAll('.export-item-cb').forEach(cb => { cb.checked = isChecked; });
+ updateExportSelectionCount();
+};
+
+$('confirm-batch-export').onclick = () => {
+ const selectedIndices = [...document.querySelectorAll('.export-item-cb')]
+  .filter(cb => cb.checked)
+  .map(cb => Number(cb.dataset.idx));
+
+ if(!selectedIndices.length){
+  alert('請至少勾選一位患者資料！');
+  return;
+ }
+
+ const selectedItems = selectedIndices.map(i => exportCandidates[i]);
+ const ok = exportPatientsWorkbook(selectedItems);
+ if(!ok) return;
+
+ const shouldRemove = $('export-remove-drafts').checked;
+ if(shouldRemove){
+  const drafts = getDrafts();
+  const idsToRemove = new Set();
+
+  selectedItems.forEach(item => {
+   if(item.draftId){
+    idsToRemove.add(item.draftId);
+   } else if(item.isCurrentForm){
+    // 若未綁定 draftId，嘗試依姓名與編號比對暫存
+    const found = drafts.find(d => d.name === item.name && d.pid === item.pid);
+    if(found) idsToRemove.add(found.id);
+   }
+  });
+
+  if(idsToRemove.size > 0){
+   const remaining = drafts.filter(d => !idsToRemove.has(d.id));
+   if(currentDraftId && idsToRemove.has(currentDraftId)){
+    currentDraftId = null;
+   }
+   setDrafts(remaining);
+  }
+ }
+
+ closeExportModal();
+};
+
+// 點擊主畫面「匯出 Excel」按鈕開啟多選視窗
+$('export').onclick = openExportModal;
+
+// 從歷史抽屜單獨匯出單一患者（同樣使用整合單一分頁格式）
+function exportSingleDraft(id){
+ const drafts = getDrafts();
+ const target = drafts.find(d => d.id === id);
+ if(!target) return;
+ const ok = exportPatientsWorkbook([target]);
+ if(ok){
+  deleteDraft(id, true);
+  alert(`已匯出「${target.name}」的 Excel 檔案（單一整合分頁），並自動從暫存列表中移除。`);
+ }
+}
+
+// 帶入範例
+$('demo').onclick=()=>{
+ currentDraftId = null;
+ updateHistoryBadge();
+ const sample={name:'王○○',pid:'DEMO001',date:new Date().toISOString().slice(0,10),age:72,nurse:'示範護理師',sbp:138,dbp:82,hr:88,rr:20,temp:37.2,spo2:96,height:160,weight:58,'mental-note':'GCS E4V5M6，可應答。','resp-note':'室內空氣下呼吸平順。','food-note':'一般飲食，攝取約八成。','elim-note':'今日有排尿，昨日解便。','skin-note':'薦尾部皮膚完整，需持續觀察。'};
+ Object.entries(sample).forEach(([k,v])=>{ if($(k)) $(k).value=v; });
+ const femaleRadio = document.querySelector('input[name="gender"][value="女"]');
+ if(femaleRadio) femaleRadio.checked=true;
+ const picks={mental:['清醒、可正確應答','情緒穩定','可清楚表達需求'],resp:['呼吸平順','未使用氧氣'],food:['一般飲食','食慾正常'],urine:['自行解尿'],stool:['規則排便'],skin:['皮膚完整'],mobility:['需部分協助'],tube:['無管路'],tubecheck:['固定良好','通暢']};
+ Object.entries(picks).forEach(([n,vs])=>document.querySelectorAll(`input[name="${n}"]`).forEach(x=>x.checked=vs.includes(x.value)));
+ const woundState = $('wound-state');
+ if(woundState) woundState.value='無傷口';
+ $('plans').innerHTML='';
+ addPlan('有跌倒風險，維持活動安全','評估步態與環境；必要時陪同下床，床欄依需求使用','提醒個案及家屬下床前先呼叫協助，穿著防滑鞋');
+ updateVitals();
+ calculate();
+ generate();
+};
+
+// 重設
+$('reset').onclick=()=>{
+ if(!confirm('確定清除目前畫面上的所有資料？（已暫存於歷史列表的資料不會被刪除）'))return;
+ currentDraftId = null;
+ updateHistoryBadge();
+ $('assessment').reset();
+ $('plans').innerHTML='';
+ addPlan();
+ $('record-text').value='';
+ $('calorie-result').textContent='請輸入性別、年齡、身高、體重';
+ $('date').value=new Date().toISOString().slice(0,10);
+ updateVitals();
+};
+
+// 初始化執行
+$('date').value=new Date().toISOString().slice(0,10);
+addPlan();
+updateVitals();
+updateHistoryBadge();
+</script>
+</body>
+</html>
